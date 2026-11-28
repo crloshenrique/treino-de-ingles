@@ -666,6 +666,9 @@ async function salvarNoBancoLocal() {
     }
 }
 
+// Tamanhos permitidos para um dicionário completo (nenhum outro valor é aceito)
+const TAMANHOS_VALIDOS = [25, 50, 75, 100];
+
 async function salvarEmMassa() {
     const categoria = document.getElementById("add-categoria-massa").value.trim().toLowerCase();
     const text = document.getElementById("texto-massa").value.trim();
@@ -677,9 +680,8 @@ async function salvarEmMassa() {
     }
 
     const lines = text.split('\n').filter(l => l.trim() !== "");
-    const totalNovas = lines.length;
 
-    if (totalNovas > 100) {
+    if (lines.length > 100) {
         exibirFeedback("feedback-adicao", "Você não pode enviar mais de 100 palavras de uma vez.", "erro");
         return;
     }
@@ -687,21 +689,7 @@ async function salvarEmMassa() {
     try {
         const { data: { user } } = await _supabase.auth.getUser();
 
-        // 1. Verificar ocupação atual
-        const { count, error: countError } = await _supabase
-            .from('dicionarios')
-            .select('*', { count: 'exact', head: true })
-            .eq('user_id', user.id)
-            .eq('categoria', categoria);
-
-        // 2. Verificar se a soma ultrapassa 100
-        if (count + totalNovas > 100) {
-            const sobra = 100 - count;
-            exibirFeedback("feedback-adicao", `Limite excedido! Este dicionário já tem ${count} palavras. Você só pode adicionar mais ${sobra}.`, "erro");
-            return;
-        }
-
-        // 3. Processar e Enviar
+        // 1. Processar apenas as linhas com formato válido
         const objetosParaEnviar = [];
         lines.forEach(linha => {
             const match = linha.match(/^([^(]+)\(([^)]+)\)\s*=\s*(.*)$/);
@@ -721,6 +709,32 @@ async function salvarEmMassa() {
             return;
         }
 
+        if (objetosParaEnviar.length !== lines.length) {
+            exibirFeedback("feedback-adicao", `${lines.length - objetosParaEnviar.length} linha(s) com formato inválido. Corrija antes de enviar.`, "erro");
+            return;
+        }
+
+        // 2. Verificar ocupação atual
+        const { count, error: countError } = await _supabase
+            .from('dicionarios')
+            .select('*', { count: 'exact', head: true })
+            .eq('user_id', user.id)
+            .eq('categoria', categoria);
+
+        if (countError) throw countError;
+
+        // 3. O total final do dicionário precisa ser 25, 50, 75 ou 100
+        const totalFinal = count + objetosParaEnviar.length;
+        if (!TAMANHOS_VALIDOS.includes(totalFinal)) {
+            const faltam = TAMANHOS_VALIDOS.filter(t => t > count).map(t => t - count);
+            const msg = faltam.length > 0
+                ? `O dicionário deve ter exatamente 25, 50, 75 ou 100 palavras. Ele tem ${count} agora; você pode enviar ${faltam.join(", ")} palavra(s).`
+                : `Limite atingido! Este dicionário já tem ${count} palavras.`;
+            exibirFeedback("feedback-adicao", msg, "erro");
+            return;
+        }
+
+        // 4. Enviar
         btn.disabled = true;
         const { error } = await _supabase.from('dicionarios').insert(objetosParaEnviar);
         
@@ -770,8 +784,8 @@ async function gerarMenuTemas() {
     btnTodos.className = "card-dicionario card-todos";
     btnTodos.textContent = "All";
     btnTodos.onclick = () => {
-        // Mesma regra dos outros: só entram dicionários com 100+ palavras
-        const categoriasValidas = categoriasDisponiveis.filter(cat => (contagemPorCategoria[cat] || 0) >= 100);
+        // Mesma regra dos outros: só entram dicionários com 25, 50, 75 ou 100 palavras
+        const categoriasValidas = categoriasDisponiveis.filter(cat => TAMANHOS_VALIDOS.includes(contagemPorCategoria[cat] || 0));
         if (categoriasValidas.length === 0) {
             aplicarEfeitoNegativo(btnTodos);
         } else {
@@ -790,7 +804,7 @@ async function gerarMenuTemas() {
         const total = contagemPorCategoria[cat] || 0;
 
         div.onclick = async () => {
-            if (total < 100) {
+            if (!TAMANHOS_VALIDOS.includes(total)) {
                 aplicarEfeitoNegativo(div);
             } else {
                 carregarVocabulario(cat);
@@ -835,12 +849,50 @@ async function carregarVocabulario(cat) {
     document.getElementById("status-load").style.display = "none";
 }
 
+function montarBotoesIntervalos() {
+    const container = document.getElementById("intervalos-botoes");
+    const total = vocabulario.length;
+    container.innerHTML = "";
+
+    const criarBotao = (texto, aoClicar, lendario) => {
+        const btn = document.createElement("button");
+        btn.className = "btn-custom-lateral" + (lendario ? " btn-lendario" : "");
+        btn.textContent = texto;
+        btn.onclick = aoClicar;
+        container.appendChild(btn);
+    };
+
+    // Dicionário de 25: só existe o botão roxo (1 ⮕ 25)
+    if (total <= 25) {
+        criarBotao(`1 ⮕ ${total} palavras`, () => iniciarNivel(total), true);
+        return;
+    }
+
+    // Blocos de 25 em 25 (1 ⮕ 25, 26 ⮕ 50, ...)
+    for (let ini = 0; ini < total; ini += 25) {
+        const fim = Math.min(ini + 25, total);
+        criarBotao(`${ini + 1} ⮕ ${fim} palavras`, () => iniciarIntervalo(ini, fim), false);
+    }
+
+    // Botão roxo com o dicionário completo
+    criarBotao(`1 ⮕ ${total} palavras`, () => iniciarNivel(total), true);
+}
+
+function atualizarBotoesTodos() {
+    const total = vocabulario.length;
+    menuTodos.querySelectorAll("button[data-q]").forEach(btn => {
+        btn.style.display = Number(btn.dataset.q) <= total ? "" : "none";
+    });
+}
+
 function abrirMenuIntervalos() { 
     ultimoMenuAberto = "intervalos";
     menuPrincipal.style.display = "none"; 
     if (modoTodos) {
+        atualizarBotoesTodos();
         menuTodos.style.display = "flex";
     } else {
+        montarBotoesIntervalos();
         menuIntervalos.style.display = "flex"; 
     }
 }
@@ -929,19 +981,32 @@ function sortearPalavrasTodos(vocab, total) {
         return null;
     };
 
-    // FASE 1: parte igual para cada dicionário (ex: 25 / 4 dicionários = 6 de cada)
-    const base = Math.floor(total / filas.length);
-    filas.forEach(fila => {
-        for (let i = 0; i < base; i++) {
+    // FASE 1: parte proporcional ao tamanho de cada dicionário
+    // (ex: pedindo 25 de 100 palavras: dicionário de 50 dá 12, de 25 dá 6, ...)
+    const somaTamanhos = filas.reduce((acc, f) => acc + f.length, 0);
+    const cotas = filas.map(fila => {
+        const exata = total * fila.length / somaTamanhos;
+        return { fila, cota: Math.floor(exata), resto: exata - Math.floor(exata) };
+    });
+
+    // Distribui a sobra do arredondamento para quem tem maior resto
+    let sobra = total - cotas.reduce((acc, c) => acc + c.cota, 0);
+    cotas.sort((a, b) => b.resto - a.resto);
+    for (let i = 0; i < sobra; i++) {
+        cotas[i % cotas.length].cota++;
+    }
+
+    cotas.forEach(({ fila, cota }) => {
+        for (let i = 0; i < cota; i++) {
             const item = pegar(fila);
             if (!item) break;
             sorteadas.push(item);
         }
     });
 
-    // FASE 2: completa a sobra (ex: sobrou 1) uma palavra por vez, passando
-    // pelos dicionários em ordem aleatória. Também cobre quem não conseguiu
-    // dar a sua parte (poucas palavras ou muitas repetidas).
+    // FASE 2: completa o que faltou (palavras repetidas entre dicionários ou
+    // dicionário sem palavras suficientes) uma por vez, passando pelos
+    // dicionários em ordem aleatória.
     let achouAlguma = true;
     while (sorteadas.length < total && achouAlguma) {
         achouAlguma = false;
@@ -957,7 +1022,6 @@ function sortearPalavrasTodos(vocab, total) {
 
     return sorteadas;
 }
-
 function iniciarTodos(q) {
     ultimaPartida = () => iniciarTodos(q);
     palavrasParaOJogo = sortearPalavrasTodos(vocabulario, q);
@@ -1312,14 +1376,32 @@ async function carregarEstatisticas() {
             document.getElementById('count-erros').innerText = 0;
         }
 
-        // 2. Contagem de Palavras Descobertas
-        const { count: totalPalavras } = await _supabase
-            .from('dicionarios')
-            .select('*', { count: 'exact', head: true })
-            .eq('user_id', user.id);
+        // 2. Contagem de Palavras Descobertas (só dicionários completos: 25, 50, 75 ou 100)
+        const contagemPorCategoria = {};
+        const tamanhoPagina = 1000;
+        let inicio = 0;
 
-        const contagemSegura = totalPalavras || 0;
-        const apenasCompletos = Math.floor(contagemSegura / 100) * 100;
+        while (true) {
+            const { data, error } = await _supabase
+                .from('dicionarios')
+                .select('categoria')
+                .eq('user_id', user.id)
+                .range(inicio, inicio + tamanhoPagina - 1);
+
+            if (error || !data) break;
+
+            data.forEach(item => {
+                contagemPorCategoria[item.categoria] = (contagemPorCategoria[item.categoria] || 0) + 1;
+            });
+
+            if (data.length < tamanhoPagina) break;
+            inicio += tamanhoPagina;
+        }
+
+        let apenasCompletos = 0;
+        Object.values(contagemPorCategoria).forEach(qtd => {
+            if (TAMANHOS_VALIDOS.includes(qtd)) apenasCompletos += qtd;
+        });
 
         document.getElementById('count-descobertas').innerText = apenasCompletos;
 

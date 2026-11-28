@@ -1474,6 +1474,22 @@ input::placeholder, textarea::placeholder { color: #8f97c9; opacity: 1; }
                 width: 87% !important;
             }
         }
+
+        /* PC: mesmo tamanho de card de hoje, 4 por linha */
+@media (min-width: 769px) {
+    .grid-temas,
+    #lista-dicionarios-apagar.grid-dicionarios {
+        grid-template-columns: repeat(auto-fill, 219px);
+        justify-content: center;
+    }
+
+    /* Alarga o container só enquanto uma dessas telas está aberta */
+    #container:has(#menu-temas[style*="display: flex"]),
+    #container:has(#menu-gerenciar-dicionarios[style*="display: flex"]),
+    #container:has(#menu-escolha-dicionario-apagar[style*="display: flex"]) {
+        max-width: 912px;
+    }
+}
     </style>
 </head>
 <body>
@@ -1897,22 +1913,18 @@ input::placeholder, textarea::placeholder { color: #8f97c9; opacity: 1; }
                 </div>
 
                 <div id="menu-intervalos" class="menu" style="display:none">
-<button onclick="iniciarIntervalo(0,25)" class="btn-custom-lateral">1 ⮕ 25 palavras</button>
-<button onclick="iniciarIntervalo(25,50)" class="btn-custom-lateral">26 ⮕ 50 palavras</button>
-<button onclick="iniciarIntervalo(50,75)" class="btn-custom-lateral">51 ⮕ 75 palavras</button>
-<button onclick="iniciarIntervalo(75,100)" class="btn-custom-lateral">76 ⮕ 100 palavras</button>
-<button onclick="iniciarNivel(vocabulario.length)" class="btn-custom-lateral btn-lendario">1 ⮕ 100 palavras</button>
-                        <div class="btn-voltar-icone" onclick="voltarAoMenuPraticar()">
+                    <div id="intervalos-botoes" style="display:contents"></div>
+                    <div class="btn-voltar-icone" onclick="voltarAoMenuPraticar()">
                         <img src="imagens/voltar.png" alt="Voltar">
                         <span>Voltar</span>
                     </div>
                 </div>
 
                 <div id="menu-todos" class="menu" style="display:none">
-                    <button onclick="iniciarTodos(25)" class="btn-custom-lateral border-blue">25 palavras</button>
-                    <button onclick="iniciarTodos(50)" class="btn-custom-lateral border-green">50 palavras</button>
-                    <button onclick="iniciarTodos(75)" class="btn-custom-lateral border-orange">75 palavras</button>
-                    <button onclick="iniciarTodos(100)" class="btn-custom-lateral border-red">100 palavras</button>
+                    <button data-q="25" onclick="iniciarTodos(25)" class="btn-custom-lateral border-blue">25 palavras</button>
+                    <button data-q="50" onclick="iniciarTodos(50)" class="btn-custom-lateral border-green">50 palavras</button>
+                    <button data-q="75" onclick="iniciarTodos(75)" class="btn-custom-lateral border-orange">75 palavras</button>
+                    <button data-q="100" onclick="iniciarTodos(100)" class="btn-custom-lateral border-red">100 palavras</button>
                     <div class="btn-voltar-icone" onclick="voltarAoMenuPraticar()">
                         <img src="imagens/voltar.png" alt="Voltar">
                         <span>Voltar</span>
